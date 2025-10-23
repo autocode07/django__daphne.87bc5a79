@@ -14,7 +14,7 @@ from .utils import parse_x_forwarded_for
 logger = logging.getLogger(__name__)
 
 
-class WebRequest(http.Request):
+class WebRequest():
     """
     Request that either hands off information to channels, or offloads
     to a WebSocket class.
