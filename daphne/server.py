@@ -189,31 +189,66 @@ class Server:
 
     ### Internal event/message handling
 
-    def create_application(self, protocol, scope):
+    def timeout_checker(self):
         """
-        Creates a new application instance that fronts a Protocol instance
-        for one of our supported protocols. Pass it the protocol,
-        and it will work out the type, supply appropriate callables, and
-        return you the application's input queue
+        Called periodically to enforce timeout rules on all connections.
+        Also checks pings at the same time.
         """
-        # Make sure the protocol has not had another application made for it
-        assert "application_instance" not in self.connections[protocol]
-        # Make an instance of the application
-        input_queue = asyncio.Queue()
-        scope.setdefault("asgi", {"version": "3.0"})
-        application_instance = self.application(
-            scope=scope,
-            receive=input_queue.get,
-            send=partial(self.handle_reply, protocol),
-        )
-        # Run it, and stash the future for later checking
-        if protocol not in self.connections:
-            return None
-        self.connections[protocol]["application_instance"] = asyncio.ensure_future(
-            application_instance,
-            loop=asyncio.get_event_loop(),
-        )
-        return input_queue
+        current_time = time.time()
+    
+        for protocol, details in list(self.connections.items()):
+            connected_time = details.get("connected", current_time)
+            disconnected_time = details.get("disconnected", None)
+        
+            # Skip already disconnected connections
+            if disconnected_time:
+                continue
+            
+            # Check HTTP timeout
+            if (hasattr(protocol, 'factory') and 
+                hasattr(protocol.factory, '__class__') and 
+                protocol.factory.__class__.__name__ == 'HTTPFactory'):
+                if (self.http_timeout and 
+                    current_time - connected_time > self.http_timeout):
+                    logger.warning(
+                        "HTTP connection %r timed out after %d seconds",
+                        protocol,
+                        self.http_timeout
+                    )
+                    protocol.transport.loseConnection()
+                    continue
+        
+            # Check WebSocket timeouts
+            if (hasattr(protocol, 'factory') and 
+                hasattr(protocol.factory, '__class__') and 
+                protocol.factory.__class__.__name__ == 'WebSocketFactory'):
+                # Check overall WebSocket timeout
+                if current_time - connected_time > self.websocket_timeout:
+                    logger.warning(
+                        "WebSocket connection %r timed out after %d seconds",
+                        protocol,
+                        self.websocket_timeout
+                    )
+                    protocol.transport.loseConnection()
+                    continue
+                
+                # Handle ping timeout checking (if the protocol supports it)
+                if hasattr(protocol, 'sendPing'):
+                    # Send ping if it's time and connection is established
+                    if (hasattr(protocol, 'last_ping_time') and 
+                        current_time - getattr(protocol, 'last_ping_time', connected_time) > self.ping_interval):
+                        try:
+                            protocol.sendPing()
+                            protocol.last_ping_time = current_time
+                        except Exception as e:
+                            logger.warning("Failed to send ping to %r: %s", protocol, e)
+                            protocol.transport.loseConnection()
+                    elif not hasattr(protocol, 'last_ping_time'):
+                        # Initialize ping time for new connections
+                        protocol.last_ping_time = current_time
+    
+        # Schedule the next timeout check
+        reactor.callLater(2, self.timeout_checker)
 
     async def handle_reply(self, protocol, message):
         """
