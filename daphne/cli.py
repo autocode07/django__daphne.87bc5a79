@@ -170,13 +170,6 @@ class CommandLineInterface:
 
         self.server = None
 
-    @classmethod
-    def entrypoint(cls):
-        """
-        Main entrypoint for external starts.
-        """
-        cls().run(sys.argv[1:])
-
     def _check_proxy_headers_passed(self, argument: str, args: Namespace):
         """Raise if the `--proxy-headers` weren't specified."""
         if args.proxy_headers:
