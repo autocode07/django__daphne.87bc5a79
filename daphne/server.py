@@ -179,14 +179,6 @@ class Server:
             raise RuntimeError("Protocol %r was added to main list twice!" % protocol)
         self.connections[protocol] = {"connected": time.time()}
 
-    def protocol_disconnected(self, protocol):
-        # Set its disconnected time (the loops will come and clean it up)
-        # Do not set it if it is already set. Overwriting it might
-        # cause it to never be cleaned up.
-        # See https://github.com/django/channels/issues/1181
-        if "disconnected" not in self.connections[protocol]:
-            self.connections[protocol]["disconnected"] = time.time()
-
     ### Internal event/message handling
 
     def create_application(self, protocol, scope):
