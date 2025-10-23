@@ -25,6 +25,26 @@ class CommandLineInterface:
 
     server_class = Server
 
+    def _get_forwarded_port(self, args: Namespace):
+        """
+        Return the default host header from which the remote hostname/ip
+        will be extracted.
+        """
+        if args.proxy_headers_port:
+            self._check_proxy_headers_passed(argument=self.arg_proxy_port, args=args)
+            return args.proxy_headers_port
+        if args.proxy_headers:
+            return "X-Forwarded-Port"
+
+    def _check_proxy_headers_passed(self, argument: str, args: Namespace):
+        """Raise if the `--proxy-headers` weren't specified."""
+        if args.proxy_headers:
+            return
+        raise ArgumentError(
+            argument=argument,
+            message="--proxy-headers has to be passed for this parameter.",
+        )
+
     def __init__(self):
         self.parser = argparse.ArgumentParser(description=self.description)
         self.parser.add_argument(
@@ -177,15 +197,6 @@ class CommandLineInterface:
         """
         cls().run(sys.argv[1:])
 
-    def _check_proxy_headers_passed(self, argument: str, args: Namespace):
-        """Raise if the `--proxy-headers` weren't specified."""
-        if args.proxy_headers:
-            return
-        raise ArgumentError(
-            argument=argument,
-            message="--proxy-headers has to be passed for this parameter.",
-        )
-
     def _get_forwarded_host(self, args: Namespace):
         """
         Return the default host header from which the remote hostname/ip
@@ -196,17 +207,6 @@ class CommandLineInterface:
             return args.proxy_headers_host
         if args.proxy_headers:
             return "X-Forwarded-For"
-
-    def _get_forwarded_port(self, args: Namespace):
-        """
-        Return the default host header from which the remote hostname/ip
-        will be extracted.
-        """
-        if args.proxy_headers_port:
-            self._check_proxy_headers_passed(argument=self.arg_proxy_port, args=args)
-            return args.proxy_headers_port
-        if args.proxy_headers:
-            return "X-Forwarded-Port"
 
     def run(self, args):
         """
